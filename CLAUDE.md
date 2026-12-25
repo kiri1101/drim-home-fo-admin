@@ -23,5 +23,5 @@ This repository is public until launch: no secrets, personal data or private pat
 
 ## State
 
-- Done: foundation and sign-in with the second step.
-- Next: the list of identity requests, the documents, the decisions. Plan: `docs/superpowers/plans/2026-12-25-admin-identity-checks.md`.
+- Done: foundation, sign-in with the second step, identity checks (list, documents, decisions). Plan: `docs/superpowers/plans/2026-12-25-admin-identity-checks.md`.
+- Next: not decided.

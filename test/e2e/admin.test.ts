@@ -6,7 +6,9 @@ import { sealSession, unsealSession, type H3Event } from 'h3'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fetch, setup, useTestContext } from '@nuxt/test-utils/e2e'
 import type { AccountSnapshot, SignInStep } from '../../shared/types/account'
-import { artisan, askLaravel, becomeSuperadmin, makeAdmin, PASSWORD, Phone, signUp, turnOnProtection, type Person } from '../admins'
+import { artisan, askLaravel, becomeSuperadmin, confirmEmailOf, makeAdmin, PASSWORD, Phone, signUp, turnOnProtection, type Person } from '../admins'
+import { canPublish, emptyQueue, PICTURES, sendIdentity } from '../identities'
+import { mailsTo } from '../mailpit'
 import { useProductionEnv } from './production-env'
 import { startUpstreamProxy } from './upstream-proxy'
 
@@ -58,7 +60,7 @@ function startBuiltServer(env: Record<string, string | undefined>): Promise<{ st
   })
 }
 
-describe('signing in to the admin app', async () => {
+describe('the admin app’s server', async () => {
   await setup({ rootDir: fileURLToPath(new URL('../..', import.meta.url)), server: true, port: PORT })
 
   let superadmin: Person
@@ -77,7 +79,7 @@ describe('signing in to the admin app', async () => {
   })
   afterEach(() => upstream.reset())
   afterAll(async () => {
-    revoke?.()
+    await emptyQueue(admin).finally(() => revoke?.())
     await upstream.close()
   })
 
@@ -254,9 +256,136 @@ describe('signing in to the admin app', async () => {
     }
   })
 
+  describe('identity checks', () => {
+    const number = () => `E2E-${randomUUID()}`
+    const get = (path: string, cookie: string): Promise<Response> => fetch(`/api/verifications${path}`, { headers: { cookie } })
+    const inside = () => sealed(admin.token, 'done')
+    const member = async (name: string, role: 'renter' | 'agent' = 'renter'): Promise<Person> => {
+      const person = await signUp(name, role)
+      await confirmEmailOf(person)
+      return person
+    }
+    const everyone = async (cookie: string) => {
+      const people: { id: string }[] = []
+      for (let current = 1, last = 1; current <= last; current++) {
+        const queue = await (await get(`?page=${current}`, cookie)).json()
+        people.push(...queue.people)
+        last = queue.lastPage
+      }
+      return people
+    }
+
+    it('gives nothing without the second step, and doesn’t even ask Laravel', async () => {
+      const id = randomUUID()
+      const waiting = await sealed(admin.token, 'code')
+      for (const path of ['', `/${id}`, `/${id}/recto`, `/${id}/verso`, `/${id}/photo`]) {
+        expect((await get(path, '')).status, path).toBe(401)
+        expect((await get(path, waiting)).status, path).toBe(403)
+      }
+      expect((await act(`/api/verifications/${id}/review`, { decision: 'approve' })).status).toBe(401)
+      expect((await act(`/api/verifications/${id}/review`, { decision: 'approve' }, waiting)).status).toBe(403)
+      expect(upstream.count()).toBe(0)
+    })
+
+    it('lists who is waiting, the longest first, with only what the screen shows', async () => {
+      const [first, second] = [await member('Jean', 'agent'), await member('Aïcha')]
+      const ids = [await sendIdentity(first, 'cni', number()), await sendIdentity(second, 'passport', number())]
+      const people = await everyone(await inside())
+
+      expect(people.map(person => person.id).filter(id => ids.includes(id))).toEqual(ids)
+      expect(people.find(person => person.id === ids[0])).toEqual({ id: ids[0], firstName: 'Jean', lastName: 'Test', isAgent: true, agencyName: 'Agence Test', document: 'cni', attempt: 1, sentAt: expect.any(String) })
+    })
+
+    it('gives one request and its documents, exactly as they were sent and never cached', async () => {
+      const id = await sendIdentity(await member('Jean', 'agent'), 'cni', number())
+      const cookie = await inside()
+
+      expect(await (await get(`/${id}`, cookie)).json()).toMatchObject({ id, status: 'pending', files: ['recto', 'verso', 'photo'], isLastAttempt: false, retryHours: 24, reviewer: null, agent: { agencyName: 'Agence Test', proposals: ['Odza'] } })
+      for (const file of ['recto', 'verso', 'photo'] as const) {
+        const answer = await get(`/${id}/${file}`, cookie)
+        expect(answer.headers.get('content-type'), file).toBe('image/png')
+        expect(answer.headers.get('cache-control'), file).toBe('private, no-store')
+        expect(answer.headers.get('x-content-type-options'), file).toBe('nosniff')
+        expect(Buffer.from(await answer.arrayBuffer()).equals(PICTURES[file]), file).toBe(true)
+      }
+    })
+
+    it('refuses a file that only claims to be a picture', async () => {
+      const id = await sendIdentity(await member('Aïcha'), 'passport', number())
+      upstream.fail(`/api/v1/admin/verifications/${id}/document`, 'fake-image')
+      const answer = await get(`/${id}/recto`, await inside())
+
+      expect(answer.status).toBe(415)
+      expect(await answer.text()).not.toContain('alert(1)')
+    })
+
+    it.each(['/pas-un-identifiant', '/..%2Fusers', `/${randomUUID()}/passeport`, '/..%2Fusers/recto'])('answers 404 to %s without asking Laravel', async (path) => {
+      expect((await get(path, await inside())).status).toBe(404)
+      expect(upstream.count()).toBe(0)
+    })
+
+    it('ends the session when a document is refused because the account is suspended', async () => {
+      const id = randomUUID()
+      upstream.fail(`/api/v1/admin/verifications/${id}/document`, 'suspended')
+      const answer = await get(`/${id}/recto`, await inside())
+
+      expect(answer.status).toBe(403)
+      expect(setCookie(answer)).toContain('Max-Age=0')
+    })
+
+    it('gives nothing to someone who is not an admin', async () => {
+      const renter = await member('Aïcha')
+      const id = await sendIdentity(renter, 'passport', number())
+      const cookie = await sealed(renter.token, 'done')
+
+      for (const path of ['', `/${id}`, `/${id}/recto`]) {
+        expect((await get(path, cookie)).status, path).toBe(403)
+      }
+    })
+
+    it('approves, once, and the agent can then publish', async () => {
+      const person = await member('Jean', 'agent')
+      const id = await sendIdentity(person, 'cni', number())
+      expect(await canPublish(person)).toBe(false)
+      const cookie = await inside()
+      const path = `/api/verifications/${id}/review`
+
+      expect((await act(path, { decision: 'approve', reason: 'ignoré' }, cookie)).status).toBe(200)
+      expect(JSON.parse(upstream.seen(`/api/v1/admin/verifications/${id}/review`)[0]!.body)).toEqual({ decision: 'approve' })
+      expect(await canPublish(person)).toBe(true)
+      const again = await act(path, { decision: 'reject', reason: 'Trop tard' }, cookie)
+      expect((await again.json()).data.code).toBe('VERIFICATION_NOT_PENDING')
+      expect(await (await get(`/${id}`, cookie)).json()).toMatchObject({ status: 'approved', reviewer: 'Didier Test' })
+    })
+
+    it('refuses with a message the person receives word for word', async () => {
+      const person = await member('Aïcha')
+      const id = await sendIdentity(person, 'passport', number())
+      const cookie = await inside()
+      const path = `/api/verifications/${id}/review`
+      const reason = 'Le nom n’est pas le vôtre : « Mbarga ». Envoyez votre passeport.'
+
+      expect((await act(path, { decision: 'reject', reason: '   ' }, cookie)).status).toBe(422)
+      expect((await act(path, { decision: 'reject', reason: 'a'.repeat(1001) }, cookie)).status).toBe(422)
+      expect((await act(path, { decision: 'peut-être' }, cookie)).status).toBe(400)
+      expect((await act(path, { decision: 'reject', reason }, cookie)).status).toBe(200)
+      await expect.poll(async () => (await mailsTo(person.email)).some(mail => mail.replaceAll(/\s+/g, ' ').includes(reason)), { timeout: 10_000 }).toBe(true)
+    })
+
+    it('says when the document already belongs to a verified account', async () => {
+      const same = number()
+      const [first, second] = [await sendIdentity(await member('Aïcha'), 'passport', same), await sendIdentity(await member('Paul'), 'passport', same)]
+      const cookie = await inside()
+
+      expect((await act(`/api/verifications/${first}/review`, { decision: 'approve' }, cookie)).status).toBe(200)
+      const answer = await act(`/api/verifications/${second}/review`, { decision: 'approve' }, cookie)
+      expect((await answer.json()).data.code).toBe('DOCUMENT_ALREADY_USED')
+    })
+  })
+
   it.each([
     ['NUXT_SESSION_PASSWORD', undefined], ['NUXT_SESSION_PASSWORD', 'short'], ['NUXT_SITE_ORIGIN', undefined],
-    ['NUXT_SITE_ORIGIN', 'http://localhost:3001'], ['NUXT_SITE_ORIGIN', 'https://admin.example.com/'], ['NUXT_SESSION_HOURS', '0'], ['NUXT_SESSION_HOURS', '720'],
+    ['NUXT_SITE_ORIGIN', 'http://localhost:3001'], ['NUXT_SITE_ORIGIN', 'https://admin.example.com/'], ['NUXT_SESSION_HOURS', '0'], ['NUXT_SESSION_HOURS', '720'], ['NUXT_PUBLIC_LATE_AFTER_DAYS', 'deux'],
   ])('refuses to start in production with %s set to %s', async (name, value) => {
     const { started, stderr } = await startBuiltServer({ [name]: value })
 

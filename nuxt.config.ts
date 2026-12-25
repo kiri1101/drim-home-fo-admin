@@ -14,6 +14,7 @@ export default defineNuxtConfig({
     sessionPassword: '',
     sessionHours: 8,
     siteOrigin: 'http://localhost:3001',
+    public: { lateAfterDays: 2 },
   },
   security: {
     rateLimiter: false,
@@ -37,7 +38,8 @@ export default defineNuxtConfig({
         'script-src': ["'self'", "'strict-dynamic'", "'nonce-{{nonce}}'"],
         'script-src-attr': ["'none'"],
         'style-src': ["'self'", "'unsafe-inline'"],
-        'img-src': ["'self'", 'data:'],
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'frame-src': ['blob:'],
         'font-src': ["'self'"],
         'connect-src': ["'self'"],
         'upgrade-insecure-requests': false,

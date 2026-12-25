@@ -4,7 +4,7 @@ import type { RouteLocationRaw } from "vue-router";
 const props = withDefaults(
   defineProps<{
     to?: RouteLocationRaw;
-    variant?: "default" | "primary" | "ghost";
+    variant?: "default" | "primary" | "ghost" | "refuse" | "danger";
     block?: boolean;
     type?: "button" | "submit";
   }>(),
@@ -16,6 +16,8 @@ const classes = computed(() => [
   {
     "btn--primary": props.variant === "primary",
     "btn--ghost": props.variant === "ghost",
+    "btn--refuse": props.variant === "refuse",
+    "btn--danger": props.variant === "danger",
     "btn--block": props.block,
   },
 ]);
@@ -63,6 +65,15 @@ const classes = computed(() => [
   background: transparent;
   border-color: transparent;
   color: var(--color-action);
+}
+.btn--refuse {
+  border-color: var(--color-border-control);
+  color: var(--color-danger);
+}
+.btn--danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-surface);
 }
 .btn:disabled {
   opacity: 0.55;

@@ -11,10 +11,13 @@ async function read<T>(path: string): Promise<T> {
   return await response.json() as T
 }
 
-export async function linksMailedTo(address: string): Promise<string[]> {
+export async function mailsTo(address: string): Promise<string[]> {
   const { messages } = await read<{ messages: { ID: string }[] }>(`/search?query=${encodeURIComponent(`to:"${address}"`)}`)
-  const texts = await Promise.all(messages.map(async ({ ID }) => (await read<{ Text: string }>(`/message/${ID}`)).Text))
-  return texts.flatMap(text => text.match(LINK) ?? [])
+  return await Promise.all(messages.map(async ({ ID }) => (await read<{ Text: string }>(`/message/${ID}`)).Text))
+}
+
+export async function linksMailedTo(address: string): Promise<string[]> {
+  return (await mailsTo(address)).flatMap(text => text.match(LINK) ?? [])
 }
 
 export async function followMailedLink(link: string, waiting: (ms: number) => void = () => {}): Promise<string> {

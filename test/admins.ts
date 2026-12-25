@@ -43,7 +43,7 @@ export async function signUp(firstName: string, role: 'renter' | 'agent' = 'rent
   return { id: data.id, email, token }
 }
 
-async function confirmEmailOf(person: Person): Promise<void> {
+export async function confirmEmailOf(person: Person): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt++) {
     const link = (await linksMailedTo(person.email)).find(found => new URL(found).pathname.startsWith('/api/v1/auth/email/verify/'))
     if (link !== undefined) {
@@ -67,7 +67,11 @@ function codeForStep(secret: string, step: number): string {
 export class Phone {
   private lastStep = 0
 
-  constructor(private readonly secret: string) {}
+  constructor(private readonly secret: string) {
+    if (!/^[A-Z2-7]{4}/.test(secret)) {
+      throw new Error('The authenticator key is empty: read it once the page shows it')
+    }
+  }
 
   async code(): Promise<string> {
     const step = Math.max(Math.floor(Date.now() / STEP_MS), this.lastStep + 1)
