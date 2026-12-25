@@ -1,75 +1,50 @@
-# Nuxt Minimal Starter
+# DrymHome admin app
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+The internal tool of the DrymHome team. The first part covers sign-in with a code, and identity checks.
 
-## Setup
+## Run it
 
-Make sure to install dependencies:
+Start the backend first (`docker compose up -d` in `drim-home`), then:
 
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
-
-```bash
-# npm
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
-## Production
+It opens on `http://localhost:3001`, so it can run beside the client app.
 
-Build the application for production:
+To become the superadmin of a local database, sign up in the client app, confirm the email address, then run in `drim-home`:
 
 ```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+docker compose exec app php artisan superadmin:designate you@example.test
 ```
 
-Locally preview production build:
+## Settings
+
+The server reads them when it starts.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NUXT_API_BASE` | `http://localhost:8000` | Where this server reaches Laravel |
+| `NUXT_API_TIMEOUT_MS` | `8000` | How long it waits for Laravel |
+| `NUXT_TRUST_PROXY` | `false` | `true` only behind one reverse proxy that we run |
+| `NUXT_SESSION_PASSWORD` | none | Seals the session cookie, 32 characters or more. Production refuses to start without it. |
+| `NUXT_SESSION_HOURS` | `8` | How long a sign-in lasts, 24 at most |
+| `NUXT_SITE_ORIGIN` | `http://localhost:3001` | This site's own address. Production refuses the default. |
+
+Keep `NUXT_SESSION_HOURS` no longer than the backend's `TWO_FACTOR_CONFIRMED_MINUTES`. Otherwise Laravel ends the session first.
+
+## Tests
+
+They run against the live backend and Mailpit.
 
 ```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
+npm run typecheck
+npm run test:unit
+npm run test:api
+npm run build && npm run test:browser
 ```
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+- `test:api` and `test:browser` each make a throwaway account superadmin, then take the role away. The backend allows one superadmin, so run them one after the other, and not beside the client app's browser tests.
+- `BACKEND_DIR` (default `../drim-home`) and `BACKEND_ARTISAN` (default `docker compose exec -T app php artisan`) say how to reach Artisan. `LARAVEL_URL` says where the API is.
+- `SHOTS=<folder> npm run test:browser` also saves a picture of each screen.

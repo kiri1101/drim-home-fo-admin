@@ -1,0 +1,156 @@
+name: App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Typecheck, tests, build, browser
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: drim_home
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mailpit:
+        image: axllent/mailpit:v1.35.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      LARAVEL_URL: http://127.0.0.1:8000
+      BACKEND_ARTISAN: php artisan
+      BACKEND_DIR: backend
+      NUXT_SESSION_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-admin-session-secret-padding
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the backend branch of the same name
+        id: paired
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: kiri1101/drim-home
+          ref: ${{ github.head_ref || github.ref_name }}
+          ssh-key: ${{ secrets.BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+          path: backend
+
+      - name: Otherwise, check out the backend's main
+        if: steps.paired.outcome == 'failure'
+        uses: actions/checkout@v4
+        with:
+          repository: kiri1101/drim-home
+          ref: main
+          ssh-key: ${{ secrets.BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+          path: backend
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, curl, zip, bcmath, gd, intl, openssl, pdo, pdo_pgsql, pgsql, simplexml, redis
+          coverage: none
+          ini-values: upload_max_filesize=128M, post_max_size=512M
+
+      - name: Configure the backend
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          set_env() { sed -i "/^$1=/d" .env; echo "$1=$2" >> .env; }
+          set_env APP_ENV local
+          set_env APP_DEBUG false
+          set_env APP_URL http://127.0.0.1:8000
+          set_env DB_CONNECTION pgsql
+          set_env DB_HOST 127.0.0.1
+          set_env DB_PORT 5432
+          set_env DB_DATABASE drim_home
+          set_env DB_USERNAME postgres
+          set_env DB_PASSWORD postgres
+          set_env CACHE_STORE redis
+          set_env REDIS_HOST 127.0.0.1
+          set_env TRUSTED_PROXIES 127.0.0.1
+          set_env APP_LOCALE fr
+          set_env QUEUE_CONNECTION sync
+          set_env VERIFICATION_HASH_PEPPER "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-ci-only-pepper"
+          set_env MAIL_MAILER smtp
+          set_env MAIL_HOST 127.0.0.1
+          set_env MAIL_PORT 1025
+          set_env API_RATE_LIMIT_PER_MINUTE 100000
+          set_env PUBLIC_RATE_LIMIT_PER_MINUTE 100000
+          set_env API_RATE_LIMIT_PER_IP_PER_MINUTE 1000000
+          set_env ACCOUNT_RATE_LIMIT_PER_IP_PER_MINUTE 100000
+
+      - uses: ramsey/composer-install@v4
+        with:
+          working-directory: backend
+
+      - name: Generate the backend's app key
+        working-directory: backend
+        run: php artisan key:generate
+
+      - name: Seed the backend
+        working-directory: backend
+        run: |
+          start=$(date +%s)
+          php artisan migrate:fresh --seed --force
+          php artisan storage:link
+          echo "Seeding took $(( $(date +%s) - start ))s"
+
+      - name: Serve the backend
+        working-directory: backend
+        run: |
+          PHP_CLI_SERVER_WORKERS=4 nohup php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/laravel.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/up > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Laravel did not come up:"
+          cat "$RUNNER_TEMP/laravel.log"
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run test:api
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+
+      - name: Laravel's log, when something failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/laravel.log" backend/storage/logs/*.log 2>/dev/null || true
