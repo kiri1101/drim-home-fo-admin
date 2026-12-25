@@ -20,6 +20,28 @@ There are no comments in the code. The reasons are here.
 - A 401, a suspended account, or a second step that is missing on Laravel's side ends the session.
 - Log lines hold the method, the path, the status and the time. Never a header, a token or a query string.
 
+- When we ask for a file, an error answer also arrives as bytes. `readable()` decodes it, otherwise a suspended account would not end the session there.
+
+## Identity documents (`server/api/verifications/`, `IdentityDocument.vue`)
+
+- The request id must be a UUID and the file name one of three. Both end up in the path we ask Laravel for.
+- The file type comes from the first bytes, never from what the person or Laravel says. Only JPEG, PNG and PDF are passed on, so a web page disguised as a photo can't run here.
+- The browser asks for each document once and shows the same copy small and enlarged. Laravel logs every opening, so one visit gives one line for each document.
+- The copies are blob addresses, released when the page closes. That is why the content security policy allows `blob:` for images and frames.
+- A document counts as seen when the picture or the PDF frame has loaded. A browser that can't show a PDF in a page gets a link, and the document counts once it is opened. "Approuver" waits for all of them.
+- That gate helps the person who checks. It is not a security rule: Laravel doesn't know what was displayed.
+
+## Decisions (`review.post.ts`, `app/pages/identites/[id].vue`)
+
+- Only `approve` and `reject` are passed on. Approving never sends a reason, even if one was typed.
+- `VERIFICATION_NOT_PENDING` means a colleague was faster: the page reloads and says who. `DOCUMENT_ALREADY_USED` leaves only the refusal.
+- The number of tries and the waiting time come from Laravel's settings, which the superadmin can change.
+
+## List (`useQueue.ts`)
+
+- The menu count and the first page share one request.
+- Nuxt keeps the answer while the menu is on screen, so the list asks again each time you come back to it.
+
 ## Visitor (`server/middleware/visitor.ts`)
 
 Laravel limits requests by IP address and device, so it must see the visitor's, not this server's. `X-Forwarded-For` is believed only with `NUXT_TRUST_PROXY`, and only its last entry, which our proxy wrote.

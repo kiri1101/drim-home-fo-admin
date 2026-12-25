@@ -28,6 +28,10 @@ function laravelFields(error: unknown): LaravelFields {
   return (error as { data?: { data?: LaravelFields } } | null)?.data?.data ?? {}
 }
 
+export function errorCode(error: unknown): string | null {
+  return laravelFields(error).code ?? null
+}
+
 export function endsSession(error: unknown): boolean {
   const status = upstreamFailure(error)?.status
   return status === 401 || (status === 403 && ENDING_CODES.includes(laravelFields(error).code ?? ''))

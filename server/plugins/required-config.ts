@@ -1,10 +1,13 @@
 const DEVELOPMENT_SITE_ORIGIN = 'http://localhost:3001'
 
 export default defineNitroPlugin(() => {
-  const { sessionPassword, sessionHours, siteOrigin } = useRuntimeConfig()
+  const { sessionPassword, sessionHours, siteOrigin, public: { lateAfterDays } } = useRuntimeConfig()
   const problems: string[] = []
   if (!(Number(sessionHours) > 0 && Number(sessionHours) <= 24)) {
     problems.push(`NUXT_SESSION_HOURS must be a number of hours above 0 and up to 24 (got "${sessionHours}").`)
+  }
+  if (!(Number(lateAfterDays) > 0)) {
+    problems.push(`NUXT_PUBLIC_LATE_AFTER_DAYS must be a number of days above 0 (got "${lateAfterDays}").`)
   }
   if (process.env.NODE_ENV === 'production') {
     if (sessionPassword.length < 32) {

@@ -1,31 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { layoutHolds, problems, watch } from './screen'
 import { becomeSuperadmin, PASSWORD, Phone, signUp, type Person } from '../admins'
-
-const WIDTHS = [375, 640, 768, 1024, 1280, 1536]
 
 let person: Person
 let revoke: (() => void) | undefined
-const problems: string[] = []
-
-function watch(page: Page): void {
-  page.on('console', message => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
-  page.on('pageerror', error => problems.push(error.message))
-}
-
-async function layoutHolds(page: Page, name: string): Promise<void> {
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 800 })
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(wide, `${name} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0)
-    if (width < 1024) {
-      const small = await page.locator('main button:visible, main a:visible, header button:visible, input:visible').evaluateAll(controls => controls.filter(control => control.getBoundingClientRect().height < 44).map(control => control.outerHTML.slice(0, 120)))
-      expect(small, `${name} at ${width}px has small touch targets`).toEqual([])
-    }
-    if (process.env.SHOTS && [375, 1280].includes(width)) {
-      await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true })
-    }
-  }
-}
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/connexion')
@@ -149,5 +127,6 @@ test('every page sends the security headers', async ({ request }) => {
   const policy = (await request.get('/connexion')).headers()['content-security-policy']
   expect(policy).toMatch(/script-src 'self' 'strict-dynamic' 'nonce-[^']+'(;|$)/)
   expect(policy).toMatch(/connect-src 'self'(;|$)/)
-  expect(policy).toMatch(/img-src 'self' data:(;|$)/)
+  expect(policy).toMatch(/img-src 'self' data: blob:(;|$)/)
+  expect(policy).toMatch(/frame-src blob:(;|$)/)
 })

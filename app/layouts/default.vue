@@ -56,10 +56,9 @@
   display: none;
 }
 .admin__page {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
 }

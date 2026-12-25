@@ -2,7 +2,7 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders } from '
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 
-export type Failure = 'error-500' | 'html-500' | 'throttled' | 'throttled-bare' | 'suspended' | 'reset' | 'hang'
+export type Failure = 'error-500' | 'html-500' | 'throttled' | 'throttled-bare' | 'suspended' | 'reset' | 'hang' | 'fake-image'
 
 export interface SeenRequest { url: string, headers: IncomingHttpHeaders, body: string }
 
@@ -20,6 +20,7 @@ const ANSWERS: Partial<Record<Failure, { status: number, headers: Record<string,
   'html-500': { status: 500, headers: { 'content-type': 'text/html' }, body: '<html><body>Whoops</body></html>' },
   'throttled': { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '17' }, body: '{"message":"Too Many Attempts."}' },
   'suspended': { status: 403, headers: { 'content-type': 'application/json' }, body: '{"message":"Your account has been suspended.","code":"ACCOUNT_SUSPENDED"}' },
+  'fake-image': { status: 200, headers: { 'content-type': 'image/png' }, body: '<script>alert(1)</script>' },
   'throttled-bare': { status: 429, headers: { 'content-type': 'application/json' }, body: '{"message":"Too Many Attempts."}' },
 }
 

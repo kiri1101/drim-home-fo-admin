@@ -59,10 +59,21 @@ function forwardedHeaders(visitor: Visitor): Record<string, string> {
   return headers
 }
 
+function readable(data: unknown): unknown {
+  if (!(data instanceof ArrayBuffer)) {
+    return data
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(data))
+  } catch {
+    return null
+  }
+}
+
 function outcomeOf(error: unknown): UpstreamOutcome {
   const { response, data, cause } = (error ?? {}) as { response?: Response, data?: unknown, cause?: unknown }
   if (response instanceof Response) {
-    return { kind: 'response', status: response.status, body: data, retryAfter: response.headers.get('retry-after') }
+    return { kind: 'response', status: response.status, body: readable(data), retryAfter: response.headers.get('retry-after') }
   }
   return (cause as { name?: unknown } | undefined)?.name === 'TimeoutError' ? { kind: 'timeout' } : { kind: 'unreachable' }
 }
