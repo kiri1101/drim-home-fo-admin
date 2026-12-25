@@ -50,5 +50,5 @@ export function useSubmission() {
 
   onScopeDispose(() => clearTimeout(wait))
 
-  return { blocked: computed(() => pending.value || waiting.value), pending: readonly(pending), errors: readonly(errors), notice: readonly(notice), kind: readonly(kind), submit }
+  return { form, blocked: computed(() => pending.value || waiting.value), pending: readonly(pending), errors: readonly(errors), notice: readonly(notice), kind: readonly(kind), submit }
 }

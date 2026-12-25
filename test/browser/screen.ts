@@ -15,7 +15,7 @@ export async function layoutHolds(page: Page, name: string): Promise<void> {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(wide, `${name} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0)
     if (width < 1024) {
-      const small = await page.locator('main button:visible, main a:visible, header button:visible, input:visible, .dialog button:visible').evaluateAll(controls => controls.filter(control => control.getBoundingClientRect().height < 44).map(control => control.outerHTML.slice(0, 120)))
+      const small = await page.locator('main button:visible, main a:visible, header button:visible, input:visible, .dialog button:visible').evaluateAll(controls => controls.filter(control => (control.closest('label') ?? control).getBoundingClientRect().height < 44).map(control => control.outerHTML.slice(0, 120)))
       expect(small, `${name} at ${width}px has small touch targets`).toEqual([])
     }
     if (process.env.SHOTS && [375, 1280].includes(width)) {

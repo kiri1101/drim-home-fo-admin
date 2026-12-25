@@ -83,7 +83,7 @@ if (import.meta.client && !useNuxtApp().isHydrating) {
     </BaseCard>
     <nav v-if="queue && queue.lastPage > 1" class="pages" aria-label="Pages de la liste">
       <BaseButton v-if="page > 1" :to="{ query: page > 2 ? { page: page - 1 } : {} }">Page précédente</BaseButton>
-      <span class="meta">Page {{ page }} sur {{ queue.lastPage }}</span>
+      <span class="meta">Page {{ queue.page }} sur {{ queue.lastPage }}</span>
       <BaseButton v-if="page < queue.lastPage" :to="{ query: { page: page + 1 } }">Page suivante</BaseButton>
     </nav>
   </template>

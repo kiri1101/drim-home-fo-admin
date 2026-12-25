@@ -35,11 +35,15 @@ export const PICTURES = { recto: picture(856, 540, [226, 214, 190]), verso: pict
 const sent: string[] = []
 
 export async function emptyQueue(admin: Person): Promise<void> {
+  const left: string[] = []
   for (const id of sent.splice(0)) {
     const response = await askLaravel(`/admin/verifications/${id}/review`, admin.token, { decision: 'reject', rejection_reason: 'Fin des tests' })
     if (!response.ok && response.status !== 422) {
-      throw new Error(`The test request ${id} is still in the queue (${response.status})`)
+      left.push(`${id} (${response.status})`)
     }
+  }
+  if (left.length > 0) {
+    throw new Error(`Test requests still in the queue: ${left.join(', ')}`)
   }
 }
 

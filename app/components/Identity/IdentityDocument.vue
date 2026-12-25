@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Checkbox from 'primevue/checkbox'
 import type { DocumentFile } from '#shared/types/verification'
 
 const props = defineProps<{ request: string, file: DocumentFile, title: string, person: string }>()
@@ -11,7 +12,10 @@ const failed = ref(false)
 const enlarged = ref(false)
 const framed = ref(true)
 const description = computed(() => `${props.title} : ${props.person}`)
+const readId = useId()
 let left = false
+
+const CHECK = { root: { class: 'doc__check' }, box: { class: 'visually-hidden' } }
 
 function forget(): void {
   if (address.value !== null) {
@@ -63,10 +67,11 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="address === null" class="doc__frame" role="status"><span class="meta">Chargement…</span></div>
     <div v-else-if="isPdf && !framed" class="doc__frame">
-      <a class="link link--target" :href="address" target="_blank" @click="seen = true">Ouvrir le document</a>
+      <a class="link link--target" :href="address" target="_blank">Ouvrir le document</a>
     </div>
-    <iframe v-else-if="isPdf" class="doc__frame" :src="`${address}#toolbar=0&view=Fit`" :title="description" @load="seen = true" />
+    <iframe v-else-if="isPdf" class="doc__frame" :src="`${address}#toolbar=0&view=Fit`" :title="description" />
     <img v-else class="doc__frame" :src="address" :alt="description" @load="seen = true" @error="unreadable">
+    <label v-if="address && isPdf" :for="readId" class="doc__read"><Checkbox v-model="seen" binary :input-id="readId" :pt="CHECK" />J’ai pu lire ce document</label>
     <BaseDialog v-if="address" v-model:visible="enlarged" wide :title="`${title}, ${person}`">
       <iframe v-if="isPdf" class="doc__large doc__large--pdf" :src="address" :title="description" />
       <img v-else class="doc__large" :src="address" :alt="description">
@@ -77,7 +82,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .doc {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin: 0;
@@ -99,6 +104,10 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   object-fit: contain;
 }
+.doc--photo {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
 .doc--photo .doc__frame {
   height: 100%;
   aspect-ratio: auto;
@@ -114,6 +123,20 @@ onBeforeUnmount(() => {
   border: 1px dashed var(--color-border-control);
   border-radius: var(--radius-input);
   text-align: center;
+}
+.doc__read {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-control);
+  cursor: pointer;
+}
+.doc__check :deep(input) {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-action);
 }
 .doc__large {
   display: block;

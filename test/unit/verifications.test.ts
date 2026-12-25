@@ -72,6 +72,12 @@ describe('how long someone has waited, in Cameroon’s time', () => {
   })
 })
 
+it.each([undefined, Number.NaN, -1])('refuses to guess when Laravel’s limit is %s', (missing) => {
+  for (const key of ['verification.max_attempts', 'verification.cooldown_hours'] as const) {
+    expect(() => toDetail(payload, { ...limits, [key]: missing as number })).toThrow(key)
+  }
+})
+
 describe('the words around a refusal', () => {
   it.each([['Jean', 'de Jean'], ['Aïcha', 'd’Aïcha'], ['Éric', 'd’Éric'], ['Grâce', 'de Grâce']])('%s: %s', (name, phrase) => {
     expect(ofPerson(name)).toBe(phrase)

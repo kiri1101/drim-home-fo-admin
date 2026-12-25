@@ -10,7 +10,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: `http://localhost:${PORT}`, locale: 'fr-FR', timezoneId: 'Africa/Douala' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined } } }],
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium', launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined } } }],
   webServer: {
     command: 'node .output/server/index.mjs',
     url: `http://localhost:${PORT}/connexion`,

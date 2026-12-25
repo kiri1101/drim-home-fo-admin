@@ -4,7 +4,7 @@ import type { Verification } from '#shared/types/verification'
 const visible = defineModel<boolean>('visible', { required: true })
 const props = defineProps<{ request: Verification, decide: (reason: string) => Promise<void> }>()
 
-const { blocked, errors, notice, submit } = useSubmission()
+const { form, blocked, pending, errors, notice, submit } = useSubmission()
 const reason = ref('')
 const tried = ref(false)
 const missing = computed(() => tried.value && reason.value.trim() === '')
@@ -14,14 +14,17 @@ const wait = computed(() => `${props.request.retryHours} heure${props.request.re
 
 async function refuse(): Promise<void> {
   tried.value = true
-  if (!missing.value) {
-    await submit(() => props.decide(reason.value))
+  if (missing.value) {
+    await nextTick()
+    form.value?.querySelector('textarea')?.focus()
+    return
   }
+  await submit(() => props.decide(reason.value))
 }
 </script>
 
 <template>
-  <BaseDialog v-model:visible="visible" :title="`Refuser l’identité ${ofPerson(name)}`" :closable="!blocked">
+  <BaseDialog v-model:visible="visible" :title="`Refuser l’identité ${ofPerson(name)}`" :closable="!pending">
     <form ref="form" novalidate @submit.prevent="refuse">
       <div class="field" role="group" aria-labelledby="reasons">
         <span id="reasons" class="field__label">Motif</span>
@@ -34,7 +37,7 @@ async function refuse(): Promise<void> {
       <p v-else class="meta">{{ request.firstName }} pourra envoyer de nouveaux documents dans {{ wait }}.</p>
       <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
       <div class="dialog__actions">
-        <BaseButton :disabled="blocked" @click="visible = false">Annuler</BaseButton>
+        <BaseButton :disabled="pending" @click="visible = false">Annuler</BaseButton>
         <BaseButton type="submit" variant="danger" :disabled="blocked">Refuser</BaseButton>
       </div>
     </form>

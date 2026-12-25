@@ -49,17 +49,24 @@ export function toPerson(payload: VerificationPayload): WaitingPerson {
   }
 }
 
+function limit(limits: VerificationLimits, key: keyof VerificationLimits): number {
+  if (!(limits[key] >= 0)) {
+    throw createError({ statusCode: 502, statusMessage: `Laravel gave no usable ${key}` })
+  }
+  return limits[key]
+}
+
 export function toDetail(payload: VerificationPayload, limits: VerificationLimits): Omit<Verification, 'readAt'> {
   const { agent_details: details, reviewer } = payload
   const files: DocumentFile[] = payload.document_type.value === 'passport' ? ['recto', 'photo'] : ['recto', 'verso', 'photo']
-  const maxAttempts = limits['verification.max_attempts']
+  const maxAttempts = limit(limits, 'verification.max_attempts')
   return {
     ...toPerson(payload),
     status: payload.status.value,
     files,
     maxAttempts,
     isLastAttempt: payload.attempt_number >= maxAttempts,
-    retryHours: limits['verification.cooldown_hours'],
+    retryHours: limit(limits, 'verification.cooldown_hours'),
     agent: details === undefined
       ? null
       : { agencyName: details.agency_name, zones: details.zone_coverage ?? [], proposals: details.zone_proposals, years: details.years_experience, phone: details.business_phone },

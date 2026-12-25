@@ -66,6 +66,13 @@ test('an agent sends documents, the admin compares and approves, and the agent c
   watch(page)
   const agent = await applicant('Jean', 'agent')
   const id = await sendIdentity(agent, 'cni', number())
+  const downloads: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith(`/api/verifications/${id}/`)) {
+      downloads.push(pathname)
+    }
+  })
   let release = (): void => {}
   await page.route(`**/api/verifications/${id}/verso`, async (route) => {
     await new Promise<void>((done) => {
@@ -97,6 +104,7 @@ test('an agent sends documents, the admin compares and approves, and the agent c
   await layoutHolds(page, 'agrandir')
   await page.keyboard.press('Escape')
   await expect(enlarge).toBeFocused()
+  expect(downloads.map(path => path.split('/').pop()).sort()).toEqual(['photo', 'recto', 'verso'])
 
   await approve(page).click()
   const dialog = page.getByRole('dialog', { name: 'Approuver l’identité de Jean Test ?' })
@@ -122,6 +130,7 @@ test('a refusal needs a reason, and the person receives it word for word', async
   const dialog = page.getByRole('dialog', { name: 'Refuser l’identité d’Aïcha Test' })
   await dialog.getByRole('button', { name: 'Refuser' }).click()
   await expect(dialog.getByText('Écrivez la raison du refus.')).toBeVisible()
+  await expect(dialog.getByLabel('Message pour Aïcha')).toBeFocused()
   await expect(dialog).toContainText('Aïcha pourra envoyer de nouveaux documents dans 24 heures.')
   const message = dialog.getByLabel('Message pour Aïcha')
   await dialog.getByRole('button', { name: 'Document expiré' }).click()
@@ -155,17 +164,56 @@ test('approving stays impossible while a document is missing, until it loads', a
   await expect(approve(page)).toBeEnabled()
 })
 
-test('a PDF opens in a new tab where the browser can’t frame it, and must be opened to approve', async ({ page }) => {
-  await open(page, await sendIdentity(await applicant('Grâce'), 'passport', number(), pdf('PASSEPORT GRACE')))
-  await expect(page.getByAltText('Photo de la personne : Grâce Test')).toBeVisible()
-  if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
-    await expect(page.getByTitle('Passeport : Grâce Test')).toBeVisible()
-  } else {
+for (const framed of [true, false]) {
+  test(`a PDF ${framed ? 'shows in the page' : 'opens in a new tab where the browser can’t show it in the page'}, and the admin must say they could read it`, async ({ page }) => {
+    watch(page)
+    if (!framed) {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false }))
+    }
+    await open(page, await sendIdentity(await applicant('Grâce'), 'passport', number(), pdf('PASSEPORT GRACE')))
+    await expect(page.getByAltText('Photo de la personne : Grâce Test')).toBeVisible()
+    if (framed) {
+      await expect(page.getByTitle('Passeport : Grâce Test')).toBeVisible()
+    } else {
+      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Ouvrir le document' }).click()])
+      await tab.close()
+    }
     await expect(approve(page)).toBeDisabled()
-    await page.getByRole('link', { name: 'Ouvrir le document' }).click()
+    await page.getByRole('checkbox', { name: 'J’ai pu lire ce document' }).check()
+    await expect(approve(page)).toBeEnabled()
+    await layoutHolds(page, framed ? 'pdf' : 'pdf-lien')
+    await page.getByRole('checkbox', { name: 'J’ai pu lire ce document' }).uncheck()
+    await expect(approve(page)).toBeDisabled()
+    expect(problems).toEqual([])
+  })
+}
+
+test('after too many requests, the decision waits but the admin can go back to the documents', async ({ page }) => {
+  const id = await sendIdentity(await applicant('Marc'), 'passport', number())
+  await open(page, id)
+  await page.route(`**/api/verifications/${id}/review`, route => route.fulfill({ status: 429, json: { data: { retry_after: '30' } } }))
+  for (const [button, title] of [['Approuver', 'Approuver l’identité de Marc Test ?'], ['Refuser', 'Refuser l’identité de Marc Test']] as const) {
+    await page.getByRole('main').getByRole('button', { name: button }).click()
+    const dialog = page.getByRole('dialog', { name: title })
+    if (button === 'Refuser') {
+      await dialog.getByRole('button', { name: 'Photo floue' }).click()
+    }
+    await dialog.getByRole('button', { name: button }).click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: button })).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Annuler' }).click({ timeout: 3000 })
+    await expect(dialog).toHaveCount(0)
   }
-  await expect(approve(page)).toBeEnabled()
-  await layoutHolds(page, 'pdf')
+})
+
+test('goes to sign-in when the session ended before a request opens', async ({ page }) => {
+  const id = await sendIdentity(await applicant('Zoé'), 'passport', number())
+  await openListEnd(page)
+  const ended = { status: 401, json: {} }
+  await page.route(`**/api/verifications/${id}`, route => route.fulfill(ended))
+  await page.route('**/api/auth/account', route => route.fulfill(ended))
+  await page.getByRole('link', { name: 'Vérifier l’identité de Zoé Test' }).click()
+  await expect(page).toHaveURL(/\/connexion/)
 })
 
 test('says when a colleague was faster, and offers the next request', async ({ page }) => {
@@ -176,7 +224,7 @@ test('says when a colleague was faster, and offers the next request', async ({ p
 
   await approve(page).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Approuver' }).click()
-  await expect(page.getByText('Cette demande a déjà été approuvée par Clarisse Test.')).toBeVisible()
+  await expect(page.getByText('Cette demande a déjà été approuvée par Clarisse Test.')).toBeFocused()
   await expect(page.getByRole('button', { name: 'Refuser' })).toHaveCount(0)
   await layoutHolds(page, 'traitee')
   await page.getByRole('link', { name: 'Voir la demande suivante' }).click()
@@ -193,7 +241,7 @@ test('says when the document already belongs to a verified account, and leaves o
   await approve(page).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Approuver' }).click()
 
-  await expect(page.getByText('Ce numéro de document appartient déjà à un autre compte vérifié.')).toBeVisible()
+  await expect(page.getByText('Ce numéro de document appartient déjà à un autre compte vérifié.')).toBeFocused()
   await expect(approve(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Refuser' })).toBeVisible()
   await layoutHolds(page, 'deja-utilise')

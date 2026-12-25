@@ -28,14 +28,15 @@ There are no comments in the code. The reasons are here.
 - The file type comes from the first bytes, never from what the person or Laravel says. Only JPEG, PNG and PDF are passed on, so a web page disguised as a photo can't run here.
 - The browser asks for each document once and shows the same copy small and enlarged. Laravel logs every opening, so one visit gives one line for each document.
 - The copies are blob addresses, released when the page closes. That is why the content security policy allows `blob:` for images and frames.
-- A document counts as seen when the picture or the PDF frame has loaded. A browser that can't show a PDF in a page gets a link, and the document counts once it is opened. "Approuver" waits for all of them.
+- A picture counts as seen when it has loaded. A browser never tells the page that a PDF failed to open, so for a PDF the admin ticks "J’ai pu lire ce document". A browser that can't show a PDF in a page gets a link. "Approuver" waits for all of them.
 - That gate helps the person who checks. It is not a security rule: Laravel doesn't know what was displayed.
 
 ## Decisions (`review.post.ts`, `app/pages/identites/[id].vue`)
 
 - Only `approve` and `reject` are passed on. Approving never sends a reason, even if one was typed.
 - `VERIFICATION_NOT_PENDING` means a colleague was faster: the page reloads and says who. `DOCUMENT_ALREADY_USED` leaves only the refusal.
-- The number of tries and the waiting time come from Laravel's settings, which the superadmin can change.
+- The number of tries and the waiting time come from Laravel's settings, which the superadmin can change. If one is missing we answer with an error, because a wrong last-try warning would be worse.
+- After too many requests only the decision button waits. The dialog can still be closed.
 
 ## List (`useQueue.ts`)
 

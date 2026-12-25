@@ -11,6 +11,7 @@ if (error.value?.statusCode === 404) {
   throw createError({ statusCode: 404, statusMessage: 'Unknown request', fatal: true })
 }
 
+const told = useTemplateRef<HTMLElement>('told')
 const approving = ref(false)
 const rejecting = ref(false)
 const taken = ref(false)
@@ -28,11 +29,12 @@ useSeoMeta({ title: () => `${name.value || 'Identité'} · DrymHome Admin` })
 
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
-async function retry(): Promise<void> {
-  await refresh()
-  if (error.value) {
-    await checkAccount()
-  }
+if (import.meta.client) {
+  watch(error, (failure) => {
+    if (failure) {
+      void checkAccount()
+    }
+  }, { immediate: true })
 }
 
 async function decide(body: { decision: 'approve' } | { decision: 'reject', reason: string }): Promise<void> {
@@ -43,10 +45,10 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
     if (code !== 'VERIFICATION_NOT_PENDING' && code !== 'DOCUMENT_ALREADY_USED') {
       throw cause
     }
-    approving.value = false
-    rejecting.value = false
     taken.value = code === 'DOCUMENT_ALREADY_USED'
     await Promise.all([refresh(), refreshQueue()])
+    approving.value = false
+    rejecting.value = false
     return
   }
   done.value = `L’identité ${ofPerson(name.value)} est ${body.decision === 'approve' ? 'approuvée' : 'refusée'}.`
@@ -62,10 +64,10 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
   </div>
   <template v-if="request">
     <div v-if="request.status !== 'pending'" class="handled" role="status">
-      <p class="notice">Cette demande a déjà été {{ outcome }}{{ request.reviewer ? ` par ${request.reviewer}` : '' }}.</p>
+      <p ref="told" class="notice" tabindex="-1">Cette demande a déjà été {{ outcome }}{{ request.reviewer ? ` par ${request.reviewer}` : '' }}.</p>
       <BaseButton variant="primary" :to="next ? `/identites/${next.id}` : '/'">{{ next ? 'Voir la demande suivante' : 'Revenir à la liste' }}</BaseButton>
     </div>
-    <p v-if="taken" class="notice" role="alert">Ce numéro de document appartient déjà à un autre compte vérifié. Vous ne pouvez pas approuver cette demande.</p>
+    <p v-else-if="taken" ref="told" class="notice" role="alert" tabindex="-1">Ce numéro de document appartient déjà à un autre compte vérifié. Vous ne pouvez pas approuver cette demande.</p>
     <p v-if="request.status === 'pending' && request.isLastAttempt" class="notice"><span><b>{{ attemptLabel(request.attempt) }} demande sur {{ request.maxAttempts }}.</b> Si vous refusez, cette personne ne pourra plus envoyer de documents.</span></p>
     <div class="check">
       <div :class="['docs', { 'docs--single': !request.files.includes('verso') }]">
@@ -93,16 +95,16 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
       </div>
     </div>
     <div v-if="request.status === 'pending'" class="decide">
-      <p id="decide-help" class="meta">{{ allSeen || taken ? `Nous préviendrons ${request.firstName} de votre décision.` : 'Vous pourrez approuver quand tous les documents seront affichés.' }}</p>
+      <p id="decide-help" class="meta">{{ allSeen || taken ? `Nous préviendrons ${request.firstName} de votre décision.` : 'Vous pourrez approuver quand vous aurez vu tous les documents.' }}</p>
       <BaseButton variant="refuse" @click="rejecting = true">Refuser</BaseButton>
       <BaseButton v-if="!taken" variant="primary" :disabled="!allSeen" aria-describedby="decide-help" @click="approving = true">Approuver</BaseButton>
     </div>
-    <IdentityApprove v-model:visible="approving" :request="request" :decide="() => decide({ decision: 'approve' })" />
-    <IdentityReject v-model:visible="rejecting" :request="request" :decide="reason => decide({ decision: 'reject', reason })" />
+    <IdentityApprove v-model:visible="approving" :request="request" :decide="() => decide({ decision: 'approve' })" @after-hide="told?.focus()" />
+    <IdentityReject v-model:visible="rejecting" :request="request" :decide="reason => decide({ decision: 'reject', reason })" @after-hide="told?.focus()" />
   </template>
   <BaseCard v-else as="section" class="fact">
     <p role="alert">Cette demande ne s’ouvre pas. Réessayez dans un instant.</p>
-    <div><BaseButton @click="retry">Réessayer</BaseButton></div>
+    <div><BaseButton @click="refresh()">Réessayer</BaseButton></div>
   </BaseCard>
 </template>
 
