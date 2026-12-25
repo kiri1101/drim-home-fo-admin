@@ -17,7 +17,9 @@ The internal tool of the DrymHome team, in Nuxt 4 with PrimeVue 4.5.5 (unstyled)
 
 ## Checks
 
-GitHub doesn't run jobs for this private repository, so run every check in the README before asking for a merge, and say so in the pull request.
+GitHub runs every check in the README on each pull request (`.github/workflows/app.yml`). Merge only when they pass.
+
+This repository is public until launch: no secrets, personal data or private paths in code, documents, issues or pull requests.
 
 ## State
 
