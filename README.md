@@ -1,6 +1,6 @@
 # DrymHome admin app
 
-The internal tool of the DrymHome team. The first part covers sign-in with a code, and identity checks.
+The internal tool of the DrymHome team. It covers sign-in with a code, identity checks and promotions.
 
 ## Run it
 
@@ -48,5 +48,6 @@ npm run build && npm run test:browser
 
 - `test:api` and `test:browser` each make a throwaway account superadmin, then take the role away. The backend allows one superadmin, so run them one after the other, and not beside the client app's browser tests.
 - `BACKEND_DIR` (default `../drim-home`) and `BACKEND_ARTISAN` (default `docker compose exec -T app php artisan`) say how to reach Artisan. `LARAVEL_URL` says where the API is.
+- The promotion tests use a neighbourhood without any agent, so nobody receives their promotions, and they delete what they made (`test/promotions.ts`).
 - `SHOTS=<folder> npm run test:browser` also saves a picture of each screen.
 - The browser tests need the full Chromium, because the small headless one can't show a PDF: `npx playwright install chromium`. To use a Chrome you already have, give its path in `CHROMIUM_PATH`.

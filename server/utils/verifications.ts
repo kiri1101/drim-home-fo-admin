@@ -1,4 +1,4 @@
-import { createError, getRouterParam, type H3Event } from 'h3'
+import { createError } from 'h3'
 import type { DocumentFile, Verification, WaitingPerson } from '#shared/types/verification'
 
 export interface VerificationPayload {
@@ -14,8 +14,6 @@ export interface VerificationPayload {
 
 export type VerificationLimits = Record<'verification.max_attempts' | 'verification.cooldown_hours', number>
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-
 const SIGNATURES: [string, number[]][] = [
   ['image/jpeg', [0xFF, 0xD8, 0xFF]],
   ['image/png', [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
@@ -24,14 +22,6 @@ const SIGNATURES: [string, number[]][] = [
 
 export function fileType(bytes: Uint8Array): string | null {
   return SIGNATURES.find(([, signature]) => signature.every((byte, index) => bytes[index] === byte))?.[0] ?? null
-}
-
-export function verificationId(event: H3Event): string {
-  const id = getRouterParam(event, 'id') ?? ''
-  if (!UUID.test(id)) {
-    throw createError({ statusCode: 404, statusMessage: 'Unknown request' })
-  }
-  return id
 }
 
 export function toPerson(payload: VerificationPayload): WaitingPerson {

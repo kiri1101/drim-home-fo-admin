@@ -1,12 +1,11 @@
-const TIME_ZONE = 'Africa/Douala'
-const DAY_MS = 86_400_000
+import { dayOf, daysBetween } from './days'
 
-const day = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const TIME_ZONE = 'Africa/Douala'
+
 const time = new Intl.DateTimeFormat('fr-FR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' })
 
 function daysWaited(sentAt: string, now: string): number {
-  const midnight = (at: string): number => Date.parse(`${day.format(new Date(at))}T00:00:00Z`)
-  return Math.max(0, (midnight(now) - midnight(sentAt)) / DAY_MS)
+  return Math.max(0, daysBetween(dayOf(sentAt), dayOf(now)))
 }
 
 export function sentLabel(sentAt: string, now: string): string {

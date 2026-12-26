@@ -1,7 +1,7 @@
 const LARAVEL_FILES = new Map([['recto', 'document'], ['verso', 'document-back'], ['photo', 'selfie']])
 
 export default defineEventHandler(async (event) => {
-  const id = verificationId(event)
+  const id = routeId(event)
   const file = LARAVEL_FILES.get(getRouterParam(event, 'file') ?? '')
   if (file === undefined) {
     throw createError({ statusCode: 404, statusMessage: 'Unknown document' })

@@ -1,5 +1,5 @@
 export default defineEventHandler(async (event) => {
-  const id = verificationId(event)
+  const id = routeId(event)
   const { decision, reason } = pickFields(await readBody(event), ['decision', 'reason'])
   if (decision !== 'approve' && decision !== 'reject') {
     throw createError({ statusCode: 400, statusMessage: 'Unknown decision' })

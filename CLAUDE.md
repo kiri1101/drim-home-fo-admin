@@ -23,5 +23,5 @@ This repository is public until launch: no secrets, personal data or private pat
 
 ## State
 
-- Done: foundation, sign-in with the second step, identity checks (list, documents, decisions). Plan: `docs/superpowers/plans/2026-12-25-admin-identity-checks.md`.
-- Next: not decided.
+- Done: foundation, sign-in with the second step, identity checks (list, documents, decisions), promotions and automatic offers (kiri1101/drim-home#301, step 3 of 4).
+- Next: the client app's promotion screens, then one full rehearsal.
