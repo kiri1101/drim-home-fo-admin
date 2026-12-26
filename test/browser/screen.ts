@@ -9,11 +9,13 @@ export function watch(page: Page): void {
   page.on('pageerror', error => problems.push(error.message))
 }
 
-export async function layoutHolds(page: Page, name: string): Promise<void> {
+export async function layoutHolds(page: Page, name: string, openAt: () => Promise<void> = async () => {}): Promise<void> {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 })
+    await openAt()
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(wide, `${name} at ${width}px scrolls sideways`).toBeLessThanOrEqual(0)
+    const widest = wide > 0 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter(node => node.getBoundingClientRect().right > window.innerWidth).map(node => node.outerHTML.slice(0, 100)).slice(0, 5)) : []
+    expect(wide, `${name} at ${width}px scrolls sideways: ${widest.join(' ')}`).toBeLessThanOrEqual(0)
     if (width < 1024) {
       const small = await page.locator('main button:visible, main a:visible, header button:visible, input:visible, .dialog button:visible').evaluateAll(controls => controls.filter(control => (control.closest('label') ?? control).getBoundingClientRect().height < 44).map(control => control.outerHTML.slice(0, 120)))
       expect(small, `${name} at ${width}px has small touch targets`).toEqual([])

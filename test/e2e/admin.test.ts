@@ -9,6 +9,7 @@ import type { AccountSnapshot, SignInStep } from '../../shared/types/account'
 import { artisan, askLaravel, becomeSuperadmin, confirmEmailOf, makeAdmin, PASSWORD, Phone, signUp, turnOnProtection, type Person } from '../admins'
 import { canPublish, emptyQueue, PICTURES, sendIdentity } from '../identities'
 import { mailsTo } from '../mailpit'
+import { inDays, promotionBody, quietNeighbourhood, removePromotions } from '../promotions'
 import { useProductionEnv } from './production-env'
 import { startUpstreamProxy } from './upstream-proxy'
 
@@ -79,6 +80,7 @@ describe('the admin app’s server', async () => {
   })
   afterEach(() => upstream.reset())
   afterAll(async () => {
+    removePromotions()
     await emptyQueue(admin).finally(() => revoke?.())
     await upstream.close()
   })
@@ -380,6 +382,112 @@ describe('the admin app’s server', async () => {
       expect((await act(`/api/verifications/${first}/review`, { decision: 'approve' }, cookie)).status).toBe(200)
       const answer = await act(`/api/verifications/${second}/review`, { decision: 'approve' }, cookie)
       expect((await answer.json()).data.code).toBe('DOCUMENT_ALREADY_USED')
+    })
+  })
+
+  describe('promotions', () => {
+    const inside = () => sealed(admin.token, 'done')
+    const send = (method: string, path: string, body: unknown, cookie: string): Promise<Response> => fetch(path, { method, headers: { 'origin': SITE_ORIGIN, 'content-type': 'application/json', cookie }, body: JSON.stringify(body) })
+    const read = (path: string, cookie: string): Promise<Response> => fetch(path, { headers: { cookie } })
+    const ROUTES: [string, string][] = [
+      ['GET', ''], ['GET', '/options'], ['POST', ''], ['POST', '/preview'], ['GET', '/:id'], ['PUT', '/:id'], ['DELETE', '/:id'], ['PUT', '/:id/last-day'], ['POST', '/:id/stop'],
+    ]
+
+    it('gives and changes nothing without the second step, and doesn’t even ask Laravel', async () => {
+      const waiting = await sealed(admin.token, 'code')
+      const every = [...ROUTES.map(([method, path]) => [method, `/api/promotions${path.replace(':id', randomUUID())}`] as const), ['GET', '/api/offers'] as const, ['PATCH', `/api/offers/${randomUUID()}`] as const]
+      for (const [method, path] of every) {
+        for (const [cookie, status] of [['', 401], [waiting, 403]] as const) {
+          const answer = method === 'GET' ? await read(path, cookie) : await send(method, path, { isOn: false }, cookie)
+          expect(answer.status, `${method} ${path}`).toBe(status)
+        }
+      }
+      expect(upstream.count()).toBe(0)
+    })
+
+    it('answers 404 to an id that is not one, without asking Laravel', async () => {
+      const cookie = await inside()
+      for (const [method, path] of ROUTES.filter(([, route]) => route.includes(':id'))) {
+        const target = `/api/promotions${path.replace(':id', '..%2Fusers')}`
+        expect((method === 'GET' ? await read(target, cookie) : await send(method, target, {}, cookie)).status, `${method} ${path}`).toBe(404)
+      }
+      expect((await send('PATCH', '/api/offers/..%2Fusers', { isOn: true }, cookie)).status).toBe(404)
+      expect(upstream.count()).toBe(0)
+    })
+
+    it('refuses someone who is not an admin', async () => {
+      const cookie = await sealed((await signUp('Paul', 'agent')).token, 'done')
+
+      expect((await read('/api/promotions', cookie)).status).toBe(403)
+      expect((await send('POST', '/api/promotions', promotionBody(await quietNeighbourhood(admin)), cookie)).status).toBe(403)
+    })
+
+    it('creates, changes and deletes a planned promotion, and passes on only the form’s own fields', async () => {
+      const cookie = await inside()
+      const place = await quietNeighbourhood(admin)
+      const body = promotionBody(place, { first_day: inDays(40), last_day: inDays(80) })
+      const created = await send('POST', '/api/promotions', { ...body, is_active: false, slug: 'x' }, cookie)
+      expect(created.status).toBe(200)
+      expect(Object.keys(JSON.parse(upstream.seen('/api/v1/admin/promotions').at(-1)!.body)).sort()).toEqual(Object.keys(body).sort())
+      const { id, ...promotion } = await created.json()
+      expect(promotion).toMatchObject({ name: body.name, status: 'scheduled', firstDay: inDays(40), lastDay: inDays(80), agents: 0, createdBy: 'Didier', group: { neighbourhoods: [place] }, impact: null, ifStopped: null, freeListings: 2 })
+      expect((await (await read('/api/promotions', cookie)).json()).promotions.map((one: { id: string }) => one.id)).toContain(id)
+
+      const twice = await send('POST', '/api/promotions', body, cookie)
+      expect(twice.status).toBe(422)
+      expect((await twice.json()).data.errors.name).toEqual(['Une promotion porte déjà ce nom et commence le même jour.'])
+
+      expect((await (await send('PUT', `/api/promotions/${id}`, { ...body, last_day: inDays(90) }, cookie)).json()).lastDay).toBe(inDays(90))
+      expect((await (await send('POST', `/api/promotions/${id}/stop`, {}, cookie)).json()).data.code).toBe('PROMOTION_NOT_RUNNING')
+      expect((await send('DELETE', `/api/promotions/${id}`, {}, cookie)).status).toBe(200)
+      expect((await read(`/api/promotions/${id}`, cookie)).status).toBe(404)
+    })
+
+    it('moves the last day of a running promotion, then stops it', async () => {
+      const cookie = await inside()
+      const body = promotionBody(await quietNeighbourhood(admin), { first_day: inDays(0), last_day: inDays(30) })
+      const { id } = await (await send('POST', '/api/promotions', body, cookie)).json()
+
+      const longer = await send('PUT', `/api/promotions/${id}/last-day`, { last_day: inDays(45), name: 'Autre' }, cookie)
+      expect(JSON.parse(upstream.seen(`/api/v1/admin/promotions/${id}/last-day`)[0]!.body)).toEqual({ last_day: inDays(45) })
+      expect(await longer.json()).toMatchObject({ name: body.name, status: 'running', daysLeft: 45, lastDay: inDays(45), impact: { done: false, agents: 0, listings: 0 }, ifStopped: { agents: 0, listings: 0 } })
+      expect((await (await send('DELETE', `/api/promotions/${id}`, {}, cookie)).json()).data.code).toBe('PROMOTION_STARTED')
+      expect(await (await send('POST', `/api/promotions/${id}/stop`, {}, cookie)).json()).toMatchObject({ status: 'ended', stoppedOn: inDays(0), daysLeft: null })
+    })
+
+    it('counts the agents and gives the dates without creating anything', async () => {
+      const cookie = await inside()
+      const place = await quietNeighbourhood(admin)
+      const preview = await (await send('POST', '/api/promotions/preview', { first_day: '2027-01-15', last_day: '2027-06-30', neighbourhoods: [place.id] }, cookie)).json()
+
+      expect(preview).toEqual({ agents: 0, allAgents: expect.any(Number), freeListings: 2, schedule: { lastDay: '2027-06-30', reminders: ['2027-06-24', '2027-07-01', '2027-07-05', '2027-07-07'], onlineUntil: '2027-07-07', comesDownOn: '2027-07-08' } })
+      expect(preview.allAgents).toBeGreaterThan(0)
+    })
+
+    it('offers only paid agent plans and neighbourhoods', async () => {
+      const { plans, neighbourhoods, today } = await (await read('/api/promotions/options', await inside())).json()
+
+      expect(plans.map((plan: { name: string }) => plan.name)).toEqual(['Agent Pro'])
+      expect(neighbourhoods.map((place: { name: string }) => place.name)).toEqual(expect.arrayContaining(['Akwa']))
+      expect(neighbourhoods.map((place: { name: string }) => place.name)).not.toContain('Douala')
+      expect(today).toBe(inDays(0))
+    })
+
+    it('turns an automatic offer off and on, and nothing else about it', async () => {
+      const cookie = await inside()
+      const offers = await (await read('/api/offers', cookie)).json()
+      expect(offers.map((offer: { kind: string }) => offer.kind)).toEqual(['signup_trial', 'action_earned', 'referral'])
+      const { id, isOn } = offers[2]
+      const path = `/api/offers/${id}`
+      expect((await send('PATCH', path, { isOn: 'non' }, cookie)).status).toBe(400)
+      expect(upstream.seen(`/api/v1/admin/campaigns/${id}`)).toHaveLength(0)
+      try {
+        expect(await (await send('PATCH', path, { isOn: false, config: { days: 3650 } }, cookie)).json()).toMatchObject({ isOn: false })
+        expect(JSON.parse(upstream.seen(`/api/v1/admin/campaigns/${id}`)[0]!.body)).toEqual({ is_active: false })
+      } finally {
+        await send('PATCH', path, { isOn }, cookie)
+      }
+      expect((await (await read('/api/offers', cookie)).json())[2]).toEqual(offers[2])
     })
   })
 

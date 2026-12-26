@@ -4,7 +4,8 @@ const { data: queue } = useQueue()
 const waiting = computed(() => queue.value?.waiting ?? 0)
 
 const GROUPS = [
-  { label: 'À traiter', links: [{ to: '/', label: 'Identités', covers: ['/', '/identites'] }] },
+  { label: 'À traiter', links: [{ to: '/', label: 'Identités', covers: ['/', '/identites'], countsQueue: true }] },
+  { label: 'Gestion', links: [{ to: '/promotions', label: 'Promotions', covers: ['/promotions'], countsQueue: false }] },
 ]
 
 const isCurrent = (covers: string[]): boolean => covers.some(path => route.path === path || (path !== '/' && route.path.startsWith(`${path}/`)))
@@ -16,7 +17,7 @@ const isCurrent = (covers: string[]): boolean => covers.some(path => route.path 
       <p class="adminnav__label">{{ group.label }}</p>
       <ul>
         <li v-for="link in group.links" :key="link.to">
-          <NuxtLink :to="link.to" :class="['adminnav__link', { 'adminnav__link--on': isCurrent(link.covers) }]" :aria-current="isCurrent(link.covers) ? 'page' : undefined">{{ link.label }}<span v-if="waiting > 0" class="adminnav__count">{{ waiting }}<span class="visually-hidden"> en attente</span></span></NuxtLink>
+          <NuxtLink :to="link.to" :class="['adminnav__link', { 'adminnav__link--on': isCurrent(link.covers) }]" :aria-current="isCurrent(link.covers) ? 'page' : undefined">{{ link.label }}<span v-if="link.countsQueue && waiting > 0" class="adminnav__count">{{ waiting }}<span class="visually-hidden"> en attente</span></span></NuxtLink>
         </li>
       </ul>
     </div>

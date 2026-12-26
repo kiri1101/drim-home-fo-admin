@@ -94,11 +94,11 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
         </BaseCard>
       </div>
     </div>
-    <div v-if="request.status === 'pending'" class="decide">
+    <DecisionBar v-if="request.status === 'pending'">
       <p id="decide-help" class="meta">{{ allSeen || taken ? `Nous préviendrons ${request.firstName} de votre décision.` : 'Vous pourrez approuver quand vous aurez vu tous les documents.' }}</p>
       <BaseButton variant="refuse" @click="rejecting = true">Refuser</BaseButton>
       <BaseButton v-if="!taken" variant="primary" :disabled="!allSeen" aria-describedby="decide-help" @click="approving = true">Approuver</BaseButton>
-    </div>
+    </DecisionBar>
     <IdentityApprove v-model:visible="approving" :request="request" :decide="() => decide({ decision: 'approve' })" @after-hide="told?.focus()" />
     <IdentityReject v-model:visible="rejecting" :request="request" :decide="reason => decide({ decision: 'reject', reason })" @after-hide="told?.focus()" />
   </template>
@@ -109,10 +109,6 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
 </template>
 
 <style scoped>
-.back {
-  margin-right: var(--space-2);
-  font-size: 0.8em;
-}
 .summary {
   margin: var(--space-1) 0 0;
 }
@@ -147,64 +143,9 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
   display: grid;
   gap: var(--space-3);
 }
-.fact {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-.fact h2 {
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  font-weight: 600;
-}
-.fact p {
-  margin: 0;
-}
-.fact ul {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: 18px;
-  list-style: disc;
-}
-.fact dl {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-}
-.fact dt {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-.fact dd {
-  margin: 2px 0 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.decide {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin: auto calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
-  padding: var(--space-3) var(--space-5);
-  border-top: 1px solid var(--color-hairline);
-  background: var(--color-surface);
-}
-.decide p {
-  flex: 1;
-  margin: 0;
-}
 @media (max-width: 1023.98px) {
   .check {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .decide {
-    margin: auto calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
-    padding: var(--space-3) var(--space-4);
   }
 }
 @media (max-width: 639.98px) {
@@ -214,16 +155,6 @@ async function decide(body: { decision: 'approve' } | { decision: 'reject', reas
   .docs :deep(.doc--photo) {
     grid-column: 1;
     grid-row: auto;
-  }
-  .decide {
-    flex-wrap: wrap;
-  }
-  .decide p {
-    flex-basis: 100%;
-    font-size: var(--text-xs);
-  }
-  .decide .btn {
-    flex: 1;
   }
 }
 </style>

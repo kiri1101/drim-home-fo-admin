@@ -24,7 +24,7 @@ There are no comments in the code. The reasons are here.
 
 ## Identity documents (`server/api/verifications/`, `IdentityDocument.vue`)
 
-- The request id must be a UUID and the file name one of three. Both end up in the path we ask Laravel for.
+- The request id must be a UUID (`server/utils/route-id.ts`, used by every route with an id) and the file name one of three. Both end up in the path we ask Laravel for.
 - The file type comes from the first bytes, never from what the person or Laravel says. Only JPEG, PNG and PDF are passed on, so a web page disguised as a photo can't run here.
 - The browser asks for each document once and shows the same copy small and enlarged. Laravel logs every opening, so one visit gives one line for each document.
 - The copies are blob addresses, released when the page closes. That is why the content security policy allows `blob:` for images and frames.
@@ -42,6 +42,19 @@ There are no comments in the code. The reasons are here.
 
 - The menu count and the first page share one request.
 - Nuxt keeps the answer while the menu is on screen, so the list asks again each time you come back to it.
+
+## Promotions (`server/api/promotions/`, `server/api/offers/`, `app/pages/promotions/`)
+
+- Laravel holds every rule: who is in a group, the reminders, what comes down. The screens show its numbers and dates, and never calculate them again.
+- Each route passes on a fixed list of fields. An automatic offer can only be switched on or off here: its length and its plan are not passed on.
+- "Certains agents" with nothing chosen is refused. An empty group means every agent to Laravel, so a forgotten field would give the plan to everybody.
+- After the first day only the last day can change. `PROMOTION_STARTED` and `PROMOTION_NOT_RUNNING` mean the promotion moved on since the page opened: the page reloads and says so.
+- The numbers in the "Arrêter" dialog are asked again when it opens, because they change every day.
+- An offer that is off and that we no longer use is not listed. One that is on is always listed, whatever its kind.
+- Days are plain `YYYY-MM-DD` texts, compared as text. `dayOf()` turns a moment into the day in Douala, so an admin abroad sees the same dates as the agents.
+- The promotion page and its form have different `useFetch` keys. With the same key, Nuxt shows the page the copy that the form had, and the old dates stay on screen after saving.
+- `usePromotionPreview.ts` ignores an answer that arrives after a newer question.
+- PrimeVue tells screen readers "none found" whenever the neighbourhood list is closed. `InputNeighbourhoods.vue` gives it that text only when a search found nothing.
 
 ## Visitor (`server/middleware/visitor.ts`)
 
