@@ -1,4 +1,5 @@
 import html, re, sys, pathlib
+from promotions import admin_screens, agent_screens
 here = pathlib.Path(__file__).parent
 client = here.parents[2] / 'drim-home-fo/design/mockups/hifi-review.html'
 base = re.search(r'<style>(.*?)</style>', client.read_text(encoding='utf8'), re.S).group(1)
@@ -7,15 +8,16 @@ out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'admin-review.h
 MENU = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M2.5 9h13M2.5 13.5h13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
 CLOSE = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
 
-def nav(n):
+def nav(n, on='Identités'):
     count = f'<span class="adm__count">{n}</span>' if n else ''
     def group(label, links): return f'<div class="adm__group"><p class="adm__label">{label}</p>{links}</div>'
-    a = lambda t: f'<a class="adm__link" href="#">{t}</a>'
-    return (group('À traiter', f'<a class="adm__link is-on" href="#" aria-current="page">Identités{count}</a>' + a('Signalements') + a('Visites contestées') + a('Avis'))
-        + group('Gestion', a('Utilisateurs') + a('Tarifs') + a('Réglages')) + group('Superadmin', a('Journal d’audit')))
+    current = ' is-on" aria-current="page'
+    a = lambda t, more='': f'<a class="adm__link{current if t == on else ""}" href="#">{t}{more}</a>'
+    return (group('À traiter', a('Identités', count) + a('Signalements') + a('Visites contestées') + a('Avis'))
+        + group('Gestion', a('Utilisateurs') + a('Promotions') + a('Tarifs') + a('Réglages')) + group('Superadmin', a('Journal d’audit')))
 
-def shell(page, n=4, after=''):
-    return f'''<div class="adm"><aside class="adm__side"><div class="adm__brand"><span class="wordmark">DrymHome</span><span class="adm__tag">Admin</span></div>{nav(n)}</aside>
+def shell(page, n=4, after='', on='Identités'):
+    return f'''<div class="adm"><aside class="adm__side"><div class="adm__brand"><span class="wordmark">DrymHome</span><span class="adm__tag">Admin</span></div>{nav(n, on)}</aside>
 <div class="adm__main"><header class="adm__top"><button class="navbtn" type="button" aria-label="Ouvrir le menu">{MENU}</button><span class="wordmark">DrymHome</span><span class="grow"></span><span class="whoami"><span class="whoami__initial">C</span>Clarisse ▾</span></header>
 <div class="adm__page">{page}</div>{after}</div></div>'''
 
@@ -67,6 +69,10 @@ STEP2 = [
 TITLE = 'Admin: identity checks, to review'
 if len(sys.argv) > 3 and sys.argv[3] == 'step2':
     screens, TITLE = STEP2, 'Admin: second sign-in step, to review'
+if len(sys.argv) > 3 and sys.argv[3] == 'promotions':
+    screens, TITLE = admin_screens(shell, st), 'Admin: promotions, to review'
+if len(sys.argv) > 3 and sys.argv[3] == 'agents':
+    screens, TITLE = agent_screens(client.read_text(encoding='utf8')), 'Agents: end of a promotion or subscription, to review'
 BOARD = '''html,body{width:max-content;margin:0}body{background:#EFEAE3;padding:120px;display:flex;flex-direction:column;gap:120px;align-items:flex-start}
 .b-title{font-family:var(--font-display);font-weight:700;font-size:72px;line-height:1.1;margin:0;white-space:nowrap}.b-row{display:flex;flex-direction:column;gap:48px;align-items:flex-start}
 .b-sub{font-family:var(--font-ui);font-weight:600;font-size:40px;line-height:1.2;margin:0;white-space:nowrap}.b-screens{display:flex;gap:80px;align-items:flex-start}.b-item{display:flex;flex-direction:column;gap:16px;flex:none}
